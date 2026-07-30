@@ -1,12 +1,14 @@
+import Link from "next/link";
+
 const navigationItems = [
-  "Dashboard",
-  "Repairs",
-  "Customers",
-  "Devices",
-  "Inventory",
-  "Diagnostics",
-  "Bench Tools",
-  "Settings",
+  { label: "Dashboard", href: "/" },
+  { label: "Repairs", href: "/repairs" },
+  { label: "Customers", href: "/customers" },
+  { label: "Devices", href: "/devices" },
+  { label: "Inventory", href: "/inventory" },
+  { label: "Diagnostics", href: "/diagnostics" },
+  { label: "Bench Tools", href: "/bench-tools" },
+  { label: "Settings", href: "/settings" },
 ];
 
 export default function Sidebar() {
@@ -25,13 +27,13 @@ export default function Sidebar() {
       <nav className="mt-8">
         <ul className="space-y-2">
           {navigationItems.map((item) => (
-            <li key={item}>
-              <button
-                type="button"
-                className="w-full rounded-lg px-4 py-3 text-left text-sm font-medium text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className="block w-full rounded-lg px-4 py-3 text-left text-sm font-medium text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
               >
-                {item}
-              </button>
+                {item.label}
+              </Link>
             </li>
           ))}
         </ul>

@@ -1,11 +1,6 @@
-import Sidebar from "./components/Sidebar";
-
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen bg-zinc-950 text-white">
-      <Sidebar />
-
-      <main className="flex-1 px-8 py-8">
+    <main className="flex-1 px-8 py-8">
         <div className="mx-auto max-w-6xl">
           <header className="border-b border-zinc-800 pb-8">
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-blue-400">
@@ -81,6 +76,5 @@ export default function HomePage() {
           </section>
         </div>
       </main>
-    </div>
-  );
+    );
 }
