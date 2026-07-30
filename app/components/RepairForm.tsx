@@ -1,6 +1,7 @@
+import { createRepair } from "@/app/actions/repairActions";
 export default function RepairForm() {
   return (
-    <form className="mt-10 space-y-6">
+    <form action={createRepair} className="mt-10 space-y-6">
       {/* ==========================================
           Customer Information Section
           Collects the customer's contact details.

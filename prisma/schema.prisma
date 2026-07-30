@@ -1,0 +1,109 @@
+// ==========================================
+// Prisma Schema
+// This file describes the database structure
+// for The Repair Bench.
+// ==========================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// Repair Ticket
+// Every repair checked into the shop gets
+// one row in this table.
+// ==========================================
+
+model Repair {
+  // Primary Key
+  id Int @id @default(autoincrement())
+
+  // ==========================
+  // Customer Information
+  // ==========================
+  customerName String
+  phoneNumber  String
+
+  // ==========================
+  // Device Information
+  // ==========================
+  deviceType   String
+  brand        String
+  model        String
+  serialNumber String
+
+  // ==========================
+  // Repair Details
+  // ==========================
+  devicePassword String?
+  accessories    String?
+  priority       String
+  status         String
+  reportedProblem String
+
+  // ==========================
+  // Technician Information
+  // ==========================
+  estimatedCost  Float?
+  technician     String?
+  technicianNotes String?
+
+  // ==========================
+  // Dates
+  // ==========================
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  // One repair can have many history entries.
+  history RepairHistory[]
+  photos RepairPhoto[]
+}
+model RepairHistory {
+  id Int @id @default(autoincrement())
+
+  repairId Int
+  repair Repair @relation(fields: [repairId], references: [id], onDelete: Cascade)
+
+  event String
+  details String?
+
+  createdAt DateTime @default(now())
+
+  @@index([repairId])
+}
+// ==========================================
+// Repair Photos
+// Stores photos attached to a repair ticket.
+// The actual image will be saved in the
+// public/uploads/repairs folder.
+// ==========================================
+
+// ==========================================
+// Repair Photos
+// Stores photos attached to a repair ticket.
+// ==========================================
+
+model RepairPhoto {
+  id Int @id @default(autoincrement())
+
+  repairId Int
+
+  repair Repair @relation(fields: [repairId], references: [id], onDelete: Cascade)
+
+  imageUrl String
+
+  fileName String
+
+  caption String?
+
+  photoType String @default("intake")
+
+  createdAt DateTime @default(now())
+
+  @@index([repairId])
+}
+
