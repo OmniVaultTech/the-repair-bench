@@ -1,3 +1,4 @@
+import Link from "next/link";
 export default function HomePage() {
   return (
     <main className="flex-1 px-8 py-8">
@@ -43,15 +44,15 @@ export default function HomePage() {
             <h2 className="text-xl font-semibold">Workspace</h2>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <button
-                type="button"
+              <Link
+                href="/repairs/new"
                 className="rounded-xl border border-zinc-700 bg-zinc-950 p-5 text-left transition hover:border-blue-500"
               >
                 <span className="font-semibold">New Repair Ticket</span>
                 <span className="mt-2 block text-sm text-zinc-400">
                   Check in a device and begin a repair.
                 </span>
-              </button>
+              </Link>
 
               <button
                 type="button"
