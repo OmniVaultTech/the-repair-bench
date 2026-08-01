@@ -15,14 +15,16 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="flex min-h-screen bg-zinc-950 text-white">
+      <div className="flex min-h-screen bg-zinc-950 text-white print:block print:bg-white print:text-black">
+        <div className="app-sidebar">
           <Sidebar />
-
-          <div className="flex-1">
-            {children}
-          </div>
         </div>
-      </body>
+
+        <div className="app-content min-w-0 flex-1">
+          {children}
+        </div>
+      </div>
+    </body>
     </html>
   );
 }

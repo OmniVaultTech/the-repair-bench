@@ -24,3 +24,68 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+  /* ==========================================
+   Printing
+   Hides the application interface and gives
+   printable pages the full paper width.
+========================================== */
+
+@media print {
+  .app-sidebar {
+    display: none !important;
+  }
+
+  .app-content {
+    display: block !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  @page {
+    size: portrait;
+    margin: 0.35in;
+  }
+}
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.25in;
+  }
+
+  .app-sidebar {
+    display: none !important;
+  }
+
+  .app-content {
+    width: 100% !important;
+    min-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  article,
+  footer,
+  table,
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

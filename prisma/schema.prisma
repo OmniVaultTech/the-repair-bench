@@ -1,7 +1,6 @@
 // ==========================================
 // Prisma Schema
-// This file describes the database structure
-// for The Repair Bench.
+// Database structure for The Repair Bench.
 // ==========================================
 
 generator client {
@@ -11,6 +10,42 @@ generator client {
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// Customer
+// Stores customer contact information.
+// One customer can have many repair tickets.
+// ==========================================
+
+model Customer {
+  id Int @id @default(autoincrement())
+
+  firstName String
+  lastName  String
+
+  phone String
+  email String?
+
+  address String?
+  city    String?
+  state   String?
+  zipCode String?
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Devices owned by this customer.
+  devices Device[]
+
+  // Repair tickets directly linked to this customer.
+  // Keep this while the app still uses customerId on Repair.
+  repairs Repair[]
+
+  @@index([phone])
+  @@index([lastName, firstName])
 }
 
 // ==========================================
@@ -26,31 +61,59 @@ model Repair {
   // ==========================
   // Customer Information
   // ==========================
+
+  // Temporary legacy fields.
+  // Keep these until existing repairs are
+  // connected to Customer records.
   customerName String
   phoneNumber  String
 
-  // ==========================
-  // Device Information
-  // ==========================
-  deviceType   String
-  brand        String
-  model        String
-  serialNumber String
+  // Optional customer relationship.
+  customerId Int?
 
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  // Optional device relationship.
+  deviceId Int?
+
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  // Existing device information.
+  // Keep these until old repairs are linked.
+  deviceType      String
+  brand           String
+  model           String
+  serialNumber    String
   // ==========================
   // Repair Details
   // ==========================
-  devicePassword String?
-  accessories    String?
-  priority       String
-  status         String
+  devicePassword  String?
+  accessories     String?
+  priority        String
+  status          String
   reportedProblem String
 
   // ==========================
-  // Technician Information
+  // Technician and Pricing
   // ==========================
-  estimatedCost  Float?
-  technician     String?
+
+  // Optional estimate entered before repair.
+  estimatedCost Float?
+
+  // Number of labor hours worked.
+  laborHours Float @default(0)
+
+  // Amount charged for each labor hour.
+  hourlyRate Float @default(0)
+
+  // Sales-tax percentage.
+  // Example: 6 means 6%.
+  taxRate Float @default(0)
+
+  // Assigned technician.
+  technician String?
+
+  // Internal repair notes.
   technicianNotes String?
 
   // ==========================
@@ -58,33 +121,41 @@ model Repair {
   // ==========================
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  // One repair can have many history entries.
+
+  // ==========================
+  // Relationships
+  // ==========================
   history RepairHistory[]
-  photos RepairPhoto[]
+  photos  RepairPhoto[]
+  parts   RepairPart[]
+
+  @@index([customerId])
+  @@index([status])
 }
+
+// ==========================================
+// Repair History
+// Stores timeline entries for repair events.
+// ==========================================
+
 model RepairHistory {
   id Int @id @default(autoincrement())
 
   repairId Int
+
   repair Repair @relation(fields: [repairId], references: [id], onDelete: Cascade)
 
-  event String
+  event   String
   details String?
 
   createdAt DateTime @default(now())
 
   @@index([repairId])
 }
-// ==========================================
-// Repair Photos
-// Stores photos attached to a repair ticket.
-// The actual image will be saved in the
-// public/uploads/repairs folder.
-// ==========================================
 
 // ==========================================
 // Repair Photos
-// Stores photos attached to a repair ticket.
+// Stores photos attached to repair tickets.
 // ==========================================
 
 model RepairPhoto {
@@ -95,10 +166,8 @@ model RepairPhoto {
   repair Repair @relation(fields: [repairId], references: [id], onDelete: Cascade)
 
   imageUrl String
-
   fileName String
-
-  caption String?
+  caption  String?
 
   photoType String @default("intake")
 
@@ -107,3 +176,71 @@ model RepairPhoto {
   @@index([repairId])
 }
 
+// ==========================================
+// Repair Parts
+// Stores parts needed, ordered, received,
+// installed, or returned for a repair.
+// ==========================================
+
+model RepairPart {
+  id Int @id @default(autoincrement())
+
+  repairId Int
+
+  repair Repair @relation(fields: [repairId], references: [id], onDelete: Cascade)
+
+  partName   String
+  partNumber String?
+  supplier   String?
+
+  quantity Int @default(1)
+
+  // What the shop paid for one part.
+  unitCost Float @default(0)
+
+  // What the customer is charged per part.
+  unitPrice Float @default(0)
+
+  // Shipping paid by the shop.
+  shippingCost Float @default(0)
+
+  // needed, ordered, received,
+  // installed, or returned
+  status String @default("needed")
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([repairId])
+  @@index([status])
+}
+
+model Device {
+  id Int @id @default(autoincrement())
+
+  customerId Int
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  deviceType String
+  brand      String
+  model      String
+
+  serialNumber String?
+
+  color   String?
+  storage String?
+
+  purchaseDate DateTime?
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  repairs Repair[]
+
+  @@index([customerId])
+}

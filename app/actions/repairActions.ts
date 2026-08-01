@@ -12,8 +12,15 @@ import { prisma } from "@/app/lib/prisma";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 
+// ==========================================
+// Form Helpers
+// ==========================================
+
 // Converts a FormData value into a required string.
-function getRequiredString(formData: FormData, fieldName: string): string {
+function getRequiredString(
+  formData: FormData,
+  fieldName: string,
+): string {
   const value = formData.get(fieldName);
 
   if (typeof value !== "string" || value.trim() === "") {
@@ -24,7 +31,6 @@ function getRequiredString(formData: FormData, fieldName: string): string {
 }
 
 // Converts an empty form value into null.
-// Prisma uses null for optional database fields.
 function getOptionalString(
   formData: FormData,
   fieldName: string,
@@ -38,63 +44,198 @@ function getOptionalString(
   return value.trim();
 }
 
+// Converts a required form field into a positive integer ID.
+function getRequiredId(
+  formData: FormData,
+  fieldName: string,
+): number {
+  const value = formData.get(fieldName);
+
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(`${fieldName} is required.`);
+  }
+
+  const id = Number(value);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(`${fieldName} must be a valid ID.`);
+  }
+
+  return id;
+}
+
+// Converts an optional money field into a number or null.
+function getOptionalMoney(
+  formData: FormData,
+  fieldName: string,
+): number | null {
+  const value = formData.get(fieldName);
+
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+
+  const amount = Number(value);
+
+  if (Number.isNaN(amount)) {
+    throw new Error(`${fieldName} must be a valid number.`);
+  }
+
+  if (amount < 0) {
+    throw new Error(`${fieldName} cannot be negative.`);
+  }
+
+  return amount;
+}
+
 // ==========================================
 // Create Repair Ticket
-// Receives the submitted repair form and saves
-// a new Repair row into the database.
+// Creates a repair linked to an existing
+// customer and an existing device.
 // ==========================================
 
 export async function createRepair(formData: FormData) {
-  const estimatedCostValue = formData.get("estimatedCost");
+  // Read the selected records from the form.
+  const customerId = getRequiredId(formData, "customerId");
+  const deviceId = getRequiredId(formData, "deviceId");
 
-  // Convert the estimated cost from form text into a number.
-  // Leave it null when no cost was entered.
-  const estimatedCost =
-    typeof estimatedCostValue === "string" &&
-    estimatedCostValue.trim() !== ""
-      ? Number(estimatedCostValue)
-      : null;
+  // Read repair information.
+  const devicePassword = getOptionalString(
+    formData,
+    "devicePassword",
+  );
 
-  // Stop the save if an invalid cost was entered.
-  if (estimatedCost !== null && Number.isNaN(estimatedCost)) {
-    throw new Error("Estimated cost must be a valid number.");
-  }
+  const accessories = getOptionalString(
+    formData,
+    "accessories",
+  );
 
-  // Create and save the new repair ticket.
-  const repair = await prisma.repair.create({
-    data: {
-      customerName: getRequiredString(formData, "customerName"),
-      phoneNumber: getRequiredString(formData, "phoneNumber"),
+  const priority = getRequiredString(
+    formData,
+    "priority",
+  );
 
-      deviceType: getRequiredString(formData, "deviceType"),
-      brand: getRequiredString(formData, "brand"),
-      model: getRequiredString(formData, "model"),
-      serialNumber: getRequiredString(formData, "serialNumber"),
+  const status = getRequiredString(
+    formData,
+    "status",
+  );
 
-      devicePassword: getOptionalString(formData, "devicePassword"),
-      accessories: getOptionalString(formData, "accessories"),
-      priority: getRequiredString(formData, "priority"),
-      status: getRequiredString(formData, "status"),
-      reportedProblem: getRequiredString(formData, "reportedProblem"),
+  const reportedProblem = getRequiredString(
+    formData,
+    "reportedProblem",
+  );
 
-      estimatedCost,
-      technician: getOptionalString(formData, "technician"),
-      technicianNotes: getOptionalString(formData, "technicianNotes"),
+  const estimatedCost = getOptionalMoney(
+    formData,
+    "estimatedCost",
+  );
+
+  const technician = getOptionalString(
+    formData,
+    "technician",
+  );
+
+  const technicianNotes = getOptionalString(
+    formData,
+    "technicianNotes",
+  );
+
+  // Load the selected customer.
+  const customer = await prisma.customer.findUnique({
+    where: {
+      id: customerId,
     },
   });
-    await prisma.repairHistory.create({
-        data: {
-            repairId: repair.id,
-            event: "Repair Created",
-            details: "Repair ticket checked into the shop."
-        }
-    })
-  // Refresh the repair list so the new ticket appears.
-  revalidatePath("/repairs");
 
-  // Send the technician back to the Repairs page.
-  redirect("/repairs");
+  if (!customer) {
+    throw new Error("The selected customer was not found.");
+  }
+
+  // Load the selected device and its owner.
+  const device = await prisma.device.findUnique({
+    where: {
+      id: deviceId,
+    },
+    include: {
+      customer: true,
+    },
+  });
+
+  if (!device) {
+    throw new Error("The selected device was not found.");
+  }
+
+  // Prevent selecting a device that belongs to
+  // a different customer.
+  if (device.customerId !== customerId) {
+    throw new Error(
+      "The selected device does not belong to the selected customer.",
+    );
+  }
+
+  // Build the legacy customer name.
+  // These older fields remain populated so your
+  // existing repair pages continue to work.
+  const customerName =
+    `${customer.firstName} ${customer.lastName}`.trim();
+
+  // Create the repair and its first history entry
+  // in one database transaction.
+  const repair = await prisma.$transaction(
+    async (transaction) => {
+      const newRepair = await transaction.repair.create({
+        data: {
+          // New database relationships.
+          customerId,
+          deviceId,
+
+          // Temporary legacy customer fields.
+          customerName,
+          phoneNumber: customer.phone,
+
+          // Temporary legacy device fields.
+          deviceType: device.deviceType,
+          brand: device.brand,
+          model: device.model,
+          serialNumber:
+            device.serialNumber || "Not provided",
+
+          // Repair information.
+          devicePassword,
+          accessories,
+          priority,
+          status,
+          reportedProblem,
+
+          // Technician and pricing information.
+          estimatedCost,
+          technician,
+          technicianNotes,
+        },
+      });
+
+      await transaction.repairHistory.create({
+        data: {
+          repairId: newRepair.id,
+          event: "Repair Created",
+          details:
+            `${customerName} — ${device.brand} ${device.model} checked into the shop.`,
+        },
+      });
+
+      return newRepair;
+    },
+  );
+
+  // Refresh every page affected by the new repair.
+  revalidatePath("/repairs");
+  revalidatePath(`/customers/${customerId}`);
+  revalidatePath(`/devices/${deviceId}`);
+
+  // Open the new repair details page.
+  redirect(`/repairs/${repair.id}`);
 }
+
 // ==========================================
 // Update Repair Ticket
 // Saves repair changes and creates history
@@ -105,8 +246,6 @@ export async function updateRepair(
   repairId: number,
   formData: FormData,
 ) {
-  // Load the current repair before updating it.
-  // We need the old values so we can compare changes.
   const currentRepair = await prisma.repair.findUnique({
     where: {
       id: repairId,
@@ -117,30 +256,31 @@ export async function updateRepair(
     throw new Error("Repair ticket not found.");
   }
 
-  const estimatedCostValue = formData.get("estimatedCost");
+  const estimatedCost = getOptionalMoney(
+    formData,
+    "estimatedCost",
+  );
 
-  // Convert the estimated cost into a number.
-  // Leave it null when the field is empty.
-  const estimatedCost =
-    typeof estimatedCostValue === "string" &&
-    estimatedCostValue.trim() !== ""
-      ? Number(estimatedCostValue)
-      : null;
+  const priority = getRequiredString(
+    formData,
+    "priority",
+  );
 
-  if (estimatedCost !== null && Number.isNaN(estimatedCost)) {
-    throw new Error("Estimated cost must be a valid number.");
-  }
+  const status = getRequiredString(
+    formData,
+    "status",
+  );
 
-  // Read the new values from the form.
-  const priority = getRequiredString(formData, "priority");
-  const status = getRequiredString(formData, "status");
-  const technician = getOptionalString(formData, "technician");
+  const technician = getOptionalString(
+    formData,
+    "technician",
+  );
+
   const technicianNotes = getOptionalString(
     formData,
     "technicianNotes",
   );
 
-  // Update the repair ticket.
   await prisma.repair.update({
     where: {
       id: repairId,
@@ -154,26 +294,22 @@ export async function updateRepair(
     },
   });
 
-  // ==========================================
-  // Build history entries for changed fields.
-  // ==========================================
-
   const historyEntries: {
     repairId: number;
     event: string;
     details: string | null;
   }[] = [];
 
-  // Log status changes.
   if (currentRepair.status !== status) {
     historyEntries.push({
       repairId,
       event: "Status Changed",
-      details: `${currentRepair.status.replaceAll("-", " ")} → ${status.replaceAll("-", " ")}`,
+      details:
+        `${currentRepair.status.replaceAll("-", " ")} → ` +
+        `${status.replaceAll("-", " ")}`,
     });
   }
 
-  // Log priority changes.
   if (currentRepair.priority !== priority) {
     historyEntries.push({
       repairId,
@@ -182,26 +318,27 @@ export async function updateRepair(
     });
   }
 
-  // Log technician changes.
   if (currentRepair.technician !== technician) {
     historyEntries.push({
       repairId,
       event: "Technician Changed",
-      details: `${currentRepair.technician ?? "Unassigned"} → ${
-        technician ?? "Unassigned"
-      }`,
+      details:
+        `${currentRepair.technician ?? "Unassigned"} → ` +
+        `${technician ?? "Unassigned"}`,
     });
   }
 
-  // Log estimated cost changes.
   if (currentRepair.estimatedCost !== estimatedCost) {
     const oldCost =
       currentRepair.estimatedCost === null
         ? "Not entered"
-        : currentRepair.estimatedCost.toLocaleString("en-US", {
-            style: "currency",
-            currency: "USD",
-          });
+        : currentRepair.estimatedCost.toLocaleString(
+            "en-US",
+            {
+              style: "currency",
+              currency: "USD",
+            },
+          );
 
     const newCost =
       estimatedCost === null
@@ -218,7 +355,6 @@ export async function updateRepair(
     });
   }
 
-  // Log technician note changes.
   if (currentRepair.technicianNotes !== technicianNotes) {
     historyEntries.push({
       repairId,
@@ -229,49 +365,47 @@ export async function updateRepair(
     });
   }
 
-  // Save all history entries at once.
   if (historyEntries.length > 0) {
     await prisma.repairHistory.createMany({
       data: historyEntries,
     });
   }
 
-  // Refresh pages that show this repair.
   revalidatePath("/repairs");
   revalidatePath(`/repairs/${repairId}`);
 
-  // Return to the repair details page.
   redirect(`/repairs/${repairId}`);
 }
+
 // ==========================================
 // Upload Repair Photo
-// Saves the image file into public/uploads/repairs
-// and creates a database record for the photo.
+// Saves an image into public/uploads/repairs
+// and adds it to the repair database.
 // ==========================================
 
 export async function uploadRepairPhoto(
   repairId: number,
   formData: FormData,
 ) {
-  // Read the uploaded file from the form.
   const file = formData.get("photo");
 
-  // Read the optional photo details.
-  const caption = getOptionalString(formData, "caption");
-  const photoType =
-    getOptionalString(formData, "photoType") ?? "intake";
+  const caption = getOptionalString(
+    formData,
+    "caption",
+  );
 
-  // Make sure the submitted value is actually a file.
+  const photoType =
+    getOptionalString(formData, "photoType") ??
+    "intake";
+
   if (!(file instanceof File)) {
     throw new Error("Please select a photo.");
   }
 
-  // Stop empty uploads.
   if (file.size === 0) {
     throw new Error("The selected photo is empty.");
   }
 
-  // Only allow common image formats.
   const allowedTypes = [
     "image/jpeg",
     "image/png",
@@ -284,14 +418,14 @@ export async function uploadRepairPhoto(
     );
   }
 
-  // Limit uploads to 10 MB.
   const maxFileSize = 10 * 1024 * 1024;
 
   if (file.size > maxFileSize) {
-    throw new Error("The photo must be 10 MB or smaller.");
+    throw new Error(
+      "The photo must be 10 MB or smaller.",
+    );
   }
 
-  // Confirm the repair exists before saving the photo.
   const repair = await prisma.repair.findUnique({
     where: {
       id: repairId,
@@ -305,8 +439,9 @@ export async function uploadRepairPhoto(
     throw new Error("Repair ticket not found.");
   }
 
-  // Create a safe filename.
-  const extension = path.extname(file.name).toLowerCase();
+  const extension = path
+    .extname(file.name)
+    .toLowerCase();
 
   const safeBaseName =
     path
@@ -316,9 +451,9 @@ export async function uploadRepairPhoto(
       .replace(/^-|-$/g, "") || "repair-photo";
 
   const uniqueFileName =
-    `${repairId}-${Date.now()}-${safeBaseName}${extension}`;
+    `${repairId}-${Date.now()}-` +
+    `${safeBaseName}${extension}`;
 
-  // Create the upload directory if it does not exist.
   const uploadDirectory = path.join(
     process.cwd(),
     "public",
@@ -330,7 +465,6 @@ export async function uploadRepairPhoto(
     recursive: true,
   });
 
-  // Convert the browser File into bytes and save it.
   const bytes = await file.arrayBuffer();
   const buffer = Buffer.from(bytes);
 
@@ -339,8 +473,8 @@ export async function uploadRepairPhoto(
     buffer,
   );
 
-  // Save the public image path in the database.
-  const imageUrl = `/uploads/repairs/${uniqueFileName}`;
+  const imageUrl =
+    `/uploads/repairs/${uniqueFileName}`;
 
   await prisma.repairPhoto.create({
     data: {
@@ -352,7 +486,6 @@ export async function uploadRepairPhoto(
     },
   });
 
-  // Add the upload to the repair timeline.
   await prisma.repairHistory.create({
     data: {
       repairId,
@@ -363,6 +496,322 @@ export async function uploadRepairPhoto(
     },
   });
 
-  // Refresh the repair details page.
   revalidatePath(`/repairs/${repairId}`);
+}
+
+// ==========================================
+// Add Repair Part
+// Saves a replacement part to a repair ticket.
+// ==========================================
+
+export async function addRepairPart(
+  repairId: number,
+  formData: FormData,
+) {
+  const repair = await prisma.repair.findUnique({
+    where: {
+      id: repairId,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (!repair) {
+    throw new Error("Repair ticket not found.");
+  }
+
+  const partName = getRequiredString(
+    formData,
+    "partName",
+  );
+
+  const partNumber = getOptionalString(
+    formData,
+    "partNumber",
+  );
+
+  const supplier = getOptionalString(
+    formData,
+    "supplier",
+  );
+
+  const notes = getOptionalString(
+    formData,
+    "notes",
+  );
+
+  const status =
+    getOptionalString(formData, "status") ??
+    "needed";
+
+  const quantityValue = formData.get("quantity");
+  const unitCostValue = formData.get("unitCost");
+  const unitPriceValue = formData.get("unitPrice");
+  const shippingCostValue =
+    formData.get("shippingCost");
+
+  const quantity =
+    typeof quantityValue === "string"
+      ? Number(quantityValue)
+      : 1;
+
+  const unitCost =
+    typeof unitCostValue === "string" &&
+    unitCostValue.trim() !== ""
+      ? Number(unitCostValue)
+      : 0;
+
+  const unitPrice =
+    typeof unitPriceValue === "string" &&
+    unitPriceValue.trim() !== ""
+      ? Number(unitPriceValue)
+      : 0;
+
+  const shippingCost =
+    typeof shippingCostValue === "string" &&
+    shippingCostValue.trim() !== ""
+      ? Number(shippingCostValue)
+      : 0;
+
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new Error(
+      "Quantity must be at least 1.",
+    );
+  }
+
+  if (
+    Number.isNaN(unitCost) ||
+    Number.isNaN(unitPrice) ||
+    Number.isNaN(shippingCost)
+  ) {
+    throw new Error(
+      "Part prices must be valid numbers.",
+    );
+  }
+
+  if (
+    unitCost < 0 ||
+    unitPrice < 0 ||
+    shippingCost < 0
+  ) {
+    throw new Error(
+      "Part prices cannot be negative.",
+    );
+  }
+
+  await prisma.repairPart.create({
+    data: {
+      repairId,
+      partName,
+      partNumber,
+      supplier,
+      quantity,
+      unitCost,
+      unitPrice,
+      shippingCost,
+      status,
+      notes,
+    },
+  });
+
+  await prisma.repairHistory.create({
+    data: {
+      repairId,
+      event: "Part Added",
+      details:
+        `${quantity} × ${partName} added with ` +
+        `status ${status.replaceAll("-", " ")}.`,
+    },
+  });
+
+  revalidatePath(`/repairs/${repairId}`);
+}
+
+// ==========================================
+// Delete Repair Part
+// Removes a part and records the deletion.
+// ==========================================
+
+export async function deleteRepairPart(
+  repairId: number,
+  partId: number,
+  _formData: FormData,
+) {
+  const part = await prisma.repairPart.findFirst({
+    where: {
+      id: partId,
+      repairId,
+    },
+  });
+
+  if (!part) {
+    throw new Error("Repair part not found.");
+  }
+
+  await prisma.repairPart.delete({
+    where: {
+      id: part.id,
+    },
+  });
+
+  await prisma.repairHistory.create({
+    data: {
+      repairId,
+      event: "Part Deleted",
+      details:
+        `${part.quantity} × ${part.partName} ` +
+        "removed from the repair.",
+    },
+  });
+
+  revalidatePath(`/repairs/${repairId}`);
+}
+
+// ==========================================
+// Update Labor and Tax
+// Saves labor hours, hourly rate, and tax rate.
+// ==========================================
+
+export async function updateRepairPricing(
+  repairId: number,
+  formData: FormData,
+) {
+  const currentRepair =
+    await prisma.repair.findUnique({
+      where: {
+        id: repairId,
+      },
+    });
+
+  if (!currentRepair) {
+    throw new Error("Repair ticket not found.");
+  }
+
+  const laborHoursValue =
+    formData.get("laborHours");
+
+  const hourlyRateValue =
+    formData.get("hourlyRate");
+
+  const taxRateValue =
+    formData.get("taxRate");
+
+  const laborHours =
+    typeof laborHoursValue === "string" &&
+    laborHoursValue.trim() !== ""
+      ? Number(laborHoursValue)
+      : 0;
+
+  const hourlyRate =
+    typeof hourlyRateValue === "string" &&
+    hourlyRateValue.trim() !== ""
+      ? Number(hourlyRateValue)
+      : 0;
+
+  const taxRate =
+    typeof taxRateValue === "string" &&
+    taxRateValue.trim() !== ""
+      ? Number(taxRateValue)
+      : 0;
+
+  if (
+    Number.isNaN(laborHours) ||
+    Number.isNaN(hourlyRate) ||
+    Number.isNaN(taxRate)
+  ) {
+    throw new Error(
+      "Labor and tax values must be valid numbers.",
+    );
+  }
+
+  if (
+    laborHours < 0 ||
+    hourlyRate < 0 ||
+    taxRate < 0
+  ) {
+    throw new Error(
+      "Labor and tax values cannot be negative.",
+    );
+  }
+
+  await prisma.repair.update({
+    where: {
+      id: repairId,
+    },
+    data: {
+      laborHours,
+      hourlyRate,
+      taxRate,
+    },
+  });
+
+  if (
+    currentRepair.laborHours !== laborHours ||
+    currentRepair.hourlyRate !== hourlyRate ||
+    currentRepair.taxRate !== taxRate
+  ) {
+    await prisma.repairHistory.create({
+      data: {
+        repairId,
+        event: "Pricing Updated",
+        details:
+          `${laborHours} labor hour(s) at ` +
+          `${hourlyRate.toLocaleString("en-US", {
+            style: "currency",
+            currency: "USD",
+          })} per hour, with ${taxRate}% tax.`,
+      },
+    });
+  }
+
+  revalidatePath(`/repairs/${repairId}`);
+}
+
+// ==========================================
+// Create Customer
+// Saves a new customer to the database.
+// ==========================================
+
+export async function createCustomer(
+  formData: FormData,
+) {
+  const firstName = getRequiredString(
+    formData,
+    "firstName",
+  );
+
+  const lastName = getRequiredString(
+    formData,
+    "lastName",
+  );
+
+  const phone = getRequiredString(
+    formData,
+    "phone",
+  );
+
+  await prisma.customer.create({
+    data: {
+      firstName,
+      lastName,
+      phone,
+      email: getOptionalString(formData, "email"),
+      address: getOptionalString(
+        formData,
+        "address",
+      ),
+      city: getOptionalString(formData, "city"),
+      state: getOptionalString(formData, "state"),
+      zipCode: getOptionalString(
+        formData,
+        "zipCode",
+      ),
+      notes: getOptionalString(formData, "notes"),
+    },
+  });
+
+  revalidatePath("/customers");
+
+  redirect("/customers");
 }

@@ -18,7 +18,7 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="min-h-screen w-64 border-r border-zinc-800 bg-zinc-950 p-6 text-white">
+    <aside className="fixed left-0 top-0 min-h-screen w-64 border-r border-zinc-800 bg-zinc-950 print:hidden">
       <div className="border-b border-zinc-800 pb-6">
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-blue-400">
           Technician Workspace

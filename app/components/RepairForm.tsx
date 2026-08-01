@@ -1,157 +1,137 @@
 import { createRepair } from "@/app/actions/repairActions";
-export default function RepairForm() {
+import { prisma } from "@/app/lib/prisma";
+
+// ==========================================
+// Repair Form
+// Creates a repair using an existing customer
+// and an existing device.
+// ==========================================
+
+export default async function RepairForm() {
+  // Load customers for the customer dropdown.
+  const customers = await prisma.customer.findMany({
+    orderBy: [
+      {
+        lastName: "asc",
+      },
+      {
+        firstName: "asc",
+      },
+    ],
+  });
+
+  // Load devices and their owners for the device dropdown.
+  const devices = await prisma.device.findMany({
+    include: {
+      customer: true,
+    },
+    orderBy: [
+      {
+        brand: "asc",
+      },
+      {
+        model: "asc",
+      },
+    ],
+  });
+
   return (
     <form action={createRepair} className="mt-10 space-y-6">
       {/* ==========================================
-          Customer Information Section
-          Collects the customer's contact details.
+          Customer Information
       ========================================== */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-        <h2 className="text-xl font-semibold">Customer Information</h2>
+        <h2 className="text-xl font-semibold">
+          Customer Information
+        </h2>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {/* Customer Name */}
-          <div>
-            <label
-              htmlFor="customerName"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Customer Name
-            </label>
+        <div className="mt-6">
+          <label
+            htmlFor="customerId"
+            className="mb-2 block text-sm text-zinc-400"
+          >
+            Customer
+          </label>
 
-            <input
-              id="customerName"
-              name="customerName"
-              type="text"
-              placeholder="John Smith"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
+          <select
+            id="customerId"
+            name="customerId"
+            required
+            defaultValue=""
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
+          >
+            <option value="" disabled>
+              Select a customer
+            </option>
 
-          {/* Phone Number */}
-          <div>
-            <label
-              htmlFor="phoneNumber"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Phone Number
-            </label>
-
-            <input
-              id="phoneNumber"
-              name="phoneNumber"
-              type="tel"
-              placeholder="(555) 555-5555"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ==========================================
-          Device Information Section
-          Collects details about the device being repaired.
-      ========================================== */}
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-        <h2 className="text-xl font-semibold">Device Information</h2>
-
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {/* Device Type */}
-          <div>
-            <label
-              htmlFor="deviceType"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Device Type
-            </label>
-
-            <select
-              id="deviceType"
-              name="deviceType"
-              defaultValue=""
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            >
-              <option value="" disabled>
-                Select a device type
+            {customers.map((customer) => (
+              <option
+                key={customer.id}
+                value={customer.id}
+              >
+                {customer.firstName} {customer.lastName}
+                {" — "}
+                {customer.phone}
               </option>
-              <option value="laptop">Laptop</option>
-              <option value="desktop">Desktop</option>
-              <option value="game-console">Game Console</option>
-              <option value="handheld-console">Handheld Console</option>
-              <option value="phone">Phone</option>
-              <option value="tablet">Tablet</option>
-              <option value="controller">Controller</option>
-              <option value="printer">Printer</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-
-          {/* Brand */}
-          <div>
-            <label
-              htmlFor="brand"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Brand
-            </label>
-
-            <input
-              id="brand"
-              name="brand"
-              type="text"
-              placeholder="Dell, Sony, Microsoft, Apple..."
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {/* Model */}
-          <div>
-            <label
-              htmlFor="model"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Model
-            </label>
-
-            <input
-              id="model"
-              name="model"
-              type="text"
-              placeholder="Latitude 5420"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {/* Serial Number */}
-          <div>
-            <label
-              htmlFor="serialNumber"
-              className="mb-2 block text-sm text-zinc-400"
-            >
-              Serial Number
-            </label>
-
-            <input
-              id="serialNumber"
-              name="serialNumber"
-              type="text"
-              placeholder="ABC123456"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
-            />
-          </div>
+            ))}
+          </select>
         </div>
       </section>
 
       {/* ==========================================
-          Repair Details Section
-          Collects the reported problem, accessories,
-          device access information, priority, and status.
+          Device Information
       ========================================== */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-        <h2 className="text-xl font-semibold">Repair Details</h2>
+        <h2 className="text-xl font-semibold">
+          Device Information
+        </h2>
+
+        <div className="mt-6">
+          <label
+            htmlFor="deviceId"
+            className="mb-2 block text-sm text-zinc-400"
+          >
+            Device
+          </label>
+
+          <select
+            id="deviceId"
+            name="deviceId"
+            required
+            defaultValue=""
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
+          >
+            <option value="" disabled>
+              Select a device
+            </option>
+
+            {devices.map((device) => (
+              <option
+                key={device.id}
+                value={device.id}
+              >
+                {device.customer.firstName}{" "}
+                {device.customer.lastName}
+                {" — "}
+                {device.brand} {device.model}
+                {device.serialNumber
+                  ? ` — ${device.serialNumber}`
+                  : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      {/* ==========================================
+          Repair Details
+      ========================================== */}
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+        <h2 className="text-xl font-semibold">
+          Repair Details
+        </h2>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {/* Device Password or PIN */}
           <div>
             <label
               htmlFor="devicePassword"
@@ -169,7 +149,6 @@ export default function RepairForm() {
             />
           </div>
 
-          {/* Accessories Left With Device */}
           <div>
             <label
               htmlFor="accessories"
@@ -187,7 +166,6 @@ export default function RepairForm() {
             />
           </div>
 
-          {/* Repair Priority */}
           <div>
             <label
               htmlFor="priority"
@@ -209,7 +187,6 @@ export default function RepairForm() {
             </select>
           </div>
 
-          {/* Initial Repair Status */}
           <div>
             <label
               htmlFor="status"
@@ -224,19 +201,41 @@ export default function RepairForm() {
               defaultValue="checked-in"
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
             >
-              <option value="checked-in">Checked In</option>
-              <option value="diagnosing">Diagnosing</option>
-              <option value="waiting-approval">Waiting for Approval</option>
-              <option value="waiting-parts">Waiting for Parts</option>
-              <option value="repair-in-progress">Repair in Progress</option>
-              <option value="testing">Testing</option>
-              <option value="ready-pickup">Ready for Pickup</option>
-              <option value="completed">Completed</option>
+              <option value="checked-in">
+                Checked In
+              </option>
+
+              <option value="diagnosing">
+                Diagnosing
+              </option>
+
+              <option value="waiting-approval">
+                Waiting for Approval
+              </option>
+
+              <option value="waiting-parts">
+                Waiting for Parts
+              </option>
+
+              <option value="repair-in-progress">
+                Repair in Progress
+              </option>
+
+              <option value="testing">
+                Testing
+              </option>
+
+              <option value="ready-pickup">
+                Ready for Pickup
+              </option>
+
+              <option value="completed">
+                Completed
+              </option>
             </select>
           </div>
         </div>
 
-        {/* Reported Problem */}
         <div className="mt-6">
           <label
             htmlFor="reportedProblem"
@@ -249,21 +248,22 @@ export default function RepairForm() {
             id="reportedProblem"
             name="reportedProblem"
             rows={5}
+            required
             placeholder="Describe the customer's issue in detail..."
             className="w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 outline-none focus:border-blue-500"
           />
         </div>
       </section>
 
-            {/* ==========================================
-          Technician Section
-          Stores estimate and internal repair notes.
+      {/* ==========================================
+          Technician Information
       ========================================== */}
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-        <h2 className="text-xl font-semibold">Technician Information</h2>
+        <h2 className="text-xl font-semibold">
+          Technician Information
+        </h2>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {/* Estimated Repair Cost */}
           <div>
             <label
               htmlFor="estimatedCost"
@@ -283,7 +283,6 @@ export default function RepairForm() {
             />
           </div>
 
-          {/* Assigned Technician */}
           <div>
             <label
               htmlFor="technician"
@@ -302,7 +301,6 @@ export default function RepairForm() {
           </div>
         </div>
 
-        {/* Internal Technician Notes */}
         <div className="mt-6">
           <label
             htmlFor="technicianNotes"
@@ -323,7 +321,6 @@ export default function RepairForm() {
 
       {/* ==========================================
           Form Actions
-          This button will save the repair ticket later.
       ========================================== */}
       <div className="flex justify-end">
         <button
